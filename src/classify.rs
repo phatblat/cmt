@@ -410,7 +410,7 @@ impl Group {
 /// dependencies, then source (with its tests), then docs and CI, then the
 /// session todo. `read` resolves `HEAD:<path>` / `:<path>` for `plan:` ids.
 pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<Group> {
-    let mut sorted: Vec<Change> = changes.to_vec();
+    let mut sorted = changes.to_vec();
     sorted.sort_by(|a, b| a.path.cmp(&b.path));
     let mut decisions = Vec::new();
     let mut plans = Vec::new();
@@ -424,20 +424,20 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
     let mut build = Vec::new();
     let mut source = Vec::new();
     let mut todo = Vec::new();
-    for change in &sorted {
-        match category(change) {
-            Category::Decision => decisions.push(change.clone()),
-            Category::Plan => plans.push(change.clone()),
-            Category::Changelog => changelog = Some(change.clone()),
-            Category::Ignore => ignore.push(change.clone()),
-            Category::Ci => ci.push(change.clone()),
-            Category::Lock => lock.push(change.clone()),
-            Category::Manifest => manifest.push(change.clone()),
-            Category::Test => test.push(change.clone()),
-            Category::Docs => docs.push(change.clone()),
-            Category::Build => build.push(change.clone()),
-            Category::Source => source.push(change.clone()),
-            Category::Todo => todo.push(change.clone()),
+    for change in sorted {
+        match category(&change) {
+            Category::Decision => decisions.push(change),
+            Category::Plan => plans.push(change),
+            Category::Changelog => changelog = Some(change),
+            Category::Ignore => ignore.push(change),
+            Category::Ci => ci.push(change),
+            Category::Lock => lock.push(change),
+            Category::Manifest => manifest.push(change),
+            Category::Test => test.push(change),
+            Category::Docs => docs.push(change),
+            Category::Build => build.push(change),
+            Category::Source => source.push(change),
+            Category::Todo => todo.push(change),
         }
     }
 
