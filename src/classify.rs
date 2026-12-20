@@ -925,4 +925,49 @@ mod tests {
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].kind, CommitType::Docs);
     }
+
+    #[test]
+    fn released_versions_skips_unreleased_and_malformed_headings() {
+        let long = "1.".to_string() + &"0".repeat(79);
+        let text = format!(
+            "## [Unreleased]\n## [v]\n## [1.0.]\n## [{long}]\n## [ 2.0.0 ]\n## [v1.1.0]\n## [1.\r2]\n## [0.9.0] - 2026-01-01\n"
+        );
+        assert_eq!(released_versions(&text), ["2.0.0", "v1.1.0", "0.9.0"]);
+        let exactly_80 = "1.".to_string() + &"0".repeat(78);
+        assert_eq!(
+            released_versions(&format!("## [{exactly_80}]\n")),
+            [exactly_80]
+        );
+    }
+
+    #[test]
+    fn lifecycle_subject_keeps_short_ids_whole() {
+        assert_eq!(
+            lifecycle_subject(CommitType::Decision, "accept", "2026-09-06-x"),
+            "accept 2026-09-06-x"
+        );
+    }
+
+    #[test]
+    fn lifecycle_subject_truncates_to_the_header_limit() {
+        let id = format!("2026-09-06-{}", "a".repeat(200));
+        let subject = lifecycle_subject(CommitType::Decision, "propose", &id);
+        let header = format!("decision: {subject}");
+        assert_eq!(header.chars().count(), 100);
+        assert!(subject.starts_with("propose 2026-09-06-aaa"));
+    }
+
+    #[test]
+    fn lifecycle_subject_trims_separators_exposed_by_truncation() {
+        // "plan: " is 6 chars, "start " is 6, leaving 88 for the id.
+        let id = format!("{}-.-{}", "a".repeat(85), "b".repeat(20));
+        let subject = lifecycle_subject(CommitType::Plan, "start", &id);
+        assert_eq!(subject, format!("start {}", "a".repeat(85)));
+    }
+
+    #[test]
+    fn lifecycle_subject_without_room_for_the_id_is_the_bare_verb() {
+        let verb = "v".repeat(98);
+        assert_eq!(lifecycle_subject(CommitType::Plan, &verb, "x"), verb);
+    }
 }
