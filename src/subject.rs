@@ -5,29 +5,40 @@ const MAX_LEN: usize = 72;
 /// Mechanical subject: `<verb> <path>` for one change, `<verb> <N> files in
 /// <dir>` for several, shortened when it would run past 72 characters.
 pub fn subject(changes: &[Change]) -> String {
+    subject_within(changes, MAX_LEN)
+}
+
+/// Mechanical subject guaranteed to be non-empty, free of newlines and trailing
+/// periods, and at most `max_len` characters (capped at `MAX_LEN`).
+pub fn subject_within(changes: &[Change], max_len: usize) -> String {
+    let limit = max_len.min(MAX_LEN);
     let verb = verb(changes);
     if let [only] = changes {
         let full = match &only.status {
             Status::Renamed { from } => format!("rename {from} to {}", only.path),
             _ => format!("{verb} {}", only.path),
         };
-        if fits(&full) {
+        if is_valid(&full, limit) {
             return full;
         }
-        return format!("{verb} {}", basename(&only.path));
+        let short = format!("{verb} {}", basename(&only.path));
+        if is_valid(&short, limit) {
+            return short;
+        }
+        return format!("{verb} 1 file");
     }
     let n = changes.len();
     if let Some(dir) = common_dir(changes) {
         let with_dir = format!("{verb} {n} files in {dir}");
-        if fits(&with_dir) {
+        if is_valid(&with_dir, limit) {
             return with_dir;
         }
     }
     format!("{verb} {n} files")
 }
 
-fn fits(s: &str) -> bool {
-    s.chars().count() <= MAX_LEN
+fn is_valid(s: &str, max_len: usize) -> bool {
+    !s.is_empty() && !s.ends_with('.') && !s.contains(['\n', '\r']) && s.chars().count() <= max_len
 }
 
 fn verb(changes: &[Change]) -> &'static str {
@@ -160,5 +171,31 @@ mod tests {
             ]),
             "update 2 files"
         );
+    }
+
+    #[test]
+    fn overlong_basename_and_trailing_period_fall_back_to_count() {
+        let long_base = format!("{}.rs", "a".repeat(70));
+        assert_eq!(
+            subject(&[change(&long_base, Status::Modified)]),
+            "update 1 file"
+        );
+        assert_eq!(subject(&[change("trailing.", Status::Added)]), "add 1 file");
+    }
+
+    #[test]
+    fn subject_within_respects_budgets_below_the_default() {
+        let one = [change("src/some/deep/path/file.rs", Status::Modified)];
+        assert_eq!(
+            subject_within(&one, 40),
+            "update src/some/deep/path/file.rs"
+        );
+        assert_eq!(subject_within(&one, 20), "update file.rs");
+        let many = [
+            change("src/a/x.rs", Status::Added),
+            change("src/a/y.rs", Status::Added),
+        ];
+        assert_eq!(subject_within(&many, 72), "add 2 files in src/a");
+        assert_eq!(subject_within(&many, 15), "add 2 files");
     }
 }

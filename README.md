@@ -59,8 +59,8 @@ Top-down, first match wins.
 | 6 | lock | `Cargo.lock`, `package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`, `go.sum` |
 | 7 | manifest | `Cargo.toml`, `package.json`, `pyproject.toml`, `go.mod` |
 | 8 | test | under `tests/`, `test/`, `__tests__/`, `spec/`; `*_test.*`, `*.test.*`, `*.spec.*`, `test_*.py`, `*Tests.swift` |
-| 9 | docs | under `docs/`; `.md`, `.mdx`, `.rst`, `.txt` |
-| 10 | build | `mise.toml`, `.tool-versions`, `justfile`, `Makefile`, `build.rs`, `.editorconfig`, `rustfmt.toml`, `clippy.toml`, `commitlint.config.*`, `Dockerfile*`, `*.dockerfile`, `tsconfig*`, `.prettierrc*`, `.husky/` |
+| 9 | build | `mise.toml`, `.tool-versions`, `justfile`, `Makefile`, `build.rs`, `.editorconfig`, `rustfmt.toml`, `clippy.toml`, `commitlint.config.*`, `Dockerfile*`, `*.dockerfile`, `tsconfig*`, `.prettierrc*`, `.husky/` |
+| 10 | docs | under `docs/`; `.md`, `.mdx`, `.rst`, `.txt` |
 | 11 | source | anything else |
 
 ### How groups become commits
@@ -82,6 +82,8 @@ One commit per group, in this order, so the tree builds after each one.
 
 Subjects are mechanical: `add|update|remove|rename <path>` for one file,
 `<verb> <N> files in <dir>` for several.
+
+A `CHANGELOG.md` edit becomes `release: v<version>` (with the manifests and lockfiles) when it adds a new `## [<version>]` heading. Headings that are empty, end in `.`, contain a carriage return, or are longer than 80 characters after an optional `v` are ignored, so such an edit falls back to `docs`. Decision and plan ids longer than the 100-character header limit allows are truncated in the subject.
 
 ## Development
 

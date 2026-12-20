@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use crate::change::{Change, Status};
+use cmt::change::{Change, Status};
 
 fn run(args: &[&str], stdin: Option<&str>) -> Result<Vec<u8>, String> {
     let describe = || format!("git {}", args.join(" "));
@@ -98,18 +98,6 @@ pub fn staged_changes(pathspecs: &[String]) -> Result<Vec<Change>, String> {
     }
     changes.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(changes)
-}
-
-/// `git diff --cached [-- <pathspecs>]`: the staged patch, as text.
-pub fn diff(pathspecs: &[String]) -> Result<String, String> {
-    let out = run(
-        &with_pathspecs(
-            &["diff", "--cached", "--no-color", "--no-ext-diff", "-M"],
-            pathspecs,
-        ),
-        None,
-    )?;
-    Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
 /// `git show <spec>`; `None` when the object does not exist (unborn HEAD,

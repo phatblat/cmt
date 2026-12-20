@@ -4,25 +4,41 @@ const ROOTS: [&str; 9] = [
     "src", "lib", "app", "pkg", "crates", "packages", "docs", "tests", "test",
 ];
 
+/// Maximum scope length so `type(scope): subject` stays well within the
+/// 100-character commitlint header limit.
+const MAX_SCOPE_LEN: usize = 32;
+
+fn is_valid_scope(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars().count() <= MAX_SCOPE_LEN
+        && !s
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '(' | ')' | ':'))
+}
+
 /// The component every path lives under, or `None` when they disagree or a
 /// path sits directly in a root (`src/main.rs` has no scope).
 pub fn scope(paths: &[&str]) -> Option<String> {
-    let mut common: Option<&str> = None;
+    let mut common: Option<String> = None;
     for path in paths {
-        let mut parts = path.split('/');
+        let mut parts = path.split('/').filter(|s| !s.is_empty());
         let mut first = parts.next()?;
         if ROOTS.contains(&first) {
             first = parts.next()?;
         }
         // A scope is a directory: there has to be something below it.
         parts.next()?;
-        match common {
-            None => common = Some(first),
-            Some(seen) if seen == first => {}
+        if !is_valid_scope(first) {
+            return None;
+        }
+        let lower = first.to_lowercase();
+        match &common {
+            None => common = Some(lower),
+            Some(seen) if *seen == lower => {}
             Some(_) => return None,
         }
     }
-    common.map(str::to_lowercase)
+    common
 }
 
 #[cfg(test)]
@@ -60,5 +76,13 @@ mod tests {
     #[test]
     fn empty_input_has_no_scope() {
         assert_eq!(scope(&[]), None);
+    }
+
+    #[test]
+    fn empty_segments_and_overlong_scopes_are_ignored() {
+        assert_eq!(scope(&["/a.rs"]), None);
+        assert_eq!(scope(&["src//a.rs"]), None);
+        let long_dir = format!("src/{}/a.rs", "x".repeat(40));
+        assert_eq!(scope(&[&long_dir]), None);
     }
 }

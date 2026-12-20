@@ -1,6 +1,6 @@
 use crate::bumps;
 use crate::change::{Change, Status};
-use crate::message::CommitType;
+use crate::message::{CommitType, Message};
 use crate::scope;
 use crate::subject;
 
@@ -269,15 +269,40 @@ pub fn decision_status(text: &str) -> Option<DecisionStatus> {
 }
 
 /// Versions of `## [x.y.z]` headings in a Keep a Changelog file, in order;
-/// `[Unreleased]` (any case) is skipped.
+/// `[Unreleased]` (any case) and malformed headings are skipped.
 pub fn released_versions(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|line| {
             let rest = line.strip_prefix("## [")?;
-            let version = rest.split(']').next()?;
-            (!version.eq_ignore_ascii_case("unreleased")).then(|| version.to_string())
+            let version = rest.split(']').next()?.trim();
+            let trimmed = version.trim_start_matches('v');
+            let valid = !trimmed.is_empty()
+                && !trimmed.eq_ignore_ascii_case("unreleased")
+                && !trimmed.ends_with('.')
+                && !trimmed.contains('\r')
+                && trimmed.chars().count() <= 80;
+            valid.then(|| version.to_string())
         })
         .collect()
+}
+
+/// Format `<verb> <id>` so `<kind>: <subject>` stays within the 100-char
+/// commitlint header limit.
+fn lifecycle_subject(kind: CommitType, verb: &str, id: &str) -> String {
+    let prefix_len = kind.as_str().chars().count() + 2; // "<kind>: "
+    let max_subject = 100usize.saturating_sub(prefix_len);
+    let full = format!("{verb} {id}");
+    if full.chars().count() <= max_subject {
+        return full;
+    }
+    let id_budget = max_subject.saturating_sub(verb.chars().count() + 1);
+    let truncated: String = id.chars().take(id_budget).collect();
+    let trimmed = truncated.trim_end_matches(['-', '.']);
+    if trimmed.is_empty() {
+        verb.to_string()
+    } else {
+        format!("{verb} {trimmed}")
+    }
 }
 
 fn is_test_name(base: &str) -> bool {
@@ -364,7 +389,10 @@ impl Group {
         if changes.is_empty() {
             return None;
         }
-        let subject = subject::subject(&changes);
+        // Header is `<kind>[(<scope>)]: <subject>`, capped at 100 chars by commitlint.
+        let prefix_len = Message::header_prefix_len(kind, scope.as_deref(), false);
+        let budget = 100usize.saturating_sub(prefix_len);
+        let subject = subject::subject_within(&changes, budget);
         Some(Self {
             kind,
             scope,
@@ -381,6 +409,8 @@ impl Group {
 /// dependencies, then source (with its tests), then docs and CI, then the
 /// session todo. `read` resolves `HEAD:<path>` / `:<path>` for `plan:` ids.
 pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<Group> {
+    let mut sorted = changes.to_vec();
+    sorted.sort_by(|a, b| a.path.cmp(&b.path));
     let mut decisions = Vec::new();
     let mut plans = Vec::new();
     let mut changelog: Option<Change> = None;
@@ -393,20 +423,20 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
     let mut build = Vec::new();
     let mut source = Vec::new();
     let mut todo = Vec::new();
-    for change in changes {
-        match category(change) {
-            Category::Decision => decisions.push(change.clone()),
-            Category::Plan => plans.push(change.clone()),
-            Category::Changelog => changelog = Some(change.clone()),
-            Category::Ignore => ignore.push(change.clone()),
-            Category::Ci => ci.push(change.clone()),
-            Category::Lock => lock.push(change.clone()),
-            Category::Manifest => manifest.push(change.clone()),
-            Category::Test => test.push(change.clone()),
-            Category::Docs => docs.push(change.clone()),
-            Category::Build => build.push(change.clone()),
-            Category::Source => source.push(change.clone()),
-            Category::Todo => todo.push(change.clone()),
+    for change in sorted {
+        match category(&change) {
+            Category::Decision => decisions.push(change),
+            Category::Plan => plans.push(change),
+            Category::Changelog => changelog = Some(change),
+            Category::Ignore => ignore.push(change),
+            Category::Ci => ci.push(change),
+            Category::Lock => lock.push(change),
+            Category::Manifest => manifest.push(change),
+            Category::Test => test.push(change),
+            Category::Docs => docs.push(change),
+            Category::Build => build.push(change),
+            Category::Source => source.push(change),
+            Category::Todo => todo.push(change),
         }
     }
 
@@ -428,7 +458,7 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
                         groups.push(Group {
                             kind: CommitType::Decision,
                             scope: None,
-                            subject: format!("{} {stem}", after.verb()),
+                            subject: lifecycle_subject(CommitType::Decision, after.verb(), &stem),
                             changes: vec![change],
                             source: false,
                             bumps: Vec::new(),
@@ -437,7 +467,7 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
                     _ => docs.push(change),
                 }
             }
-            _ => {
+            Status::Added | Status::Renamed { .. } => {
                 let verb = read(&format!(":{}", change.path))
                     .as_deref()
                     .and_then(decision_status)
@@ -445,12 +475,15 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
                 groups.push(Group {
                     kind: CommitType::Decision,
                     scope: None,
-                    subject: format!("{verb} {stem}"),
+                    subject: lifecycle_subject(CommitType::Decision, verb, &stem),
                     changes: vec![change],
                     source: false,
                     bumps: Vec::new(),
                 });
             }
+            // `category()` never yields `Decision` for a deletion; route it to
+            // docs rather than relying on that.
+            Status::Deleted => docs.push(change),
         }
     }
     for change in plans {
@@ -467,7 +500,7 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
             }
             Status::Deleted => {
                 let subject = match read("HEAD:PLAN.md").and_then(|text| find_decision_id(&text)) {
-                    Some(id) => format!("done {id}"),
+                    Some(id) => lifecycle_subject(CommitType::Plan, "done", &id),
                     None => "done".to_string(),
                 };
                 groups.push(Group {
@@ -479,9 +512,9 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
                     bumps: Vec::new(),
                 });
             }
-            _ => {
+            Status::Added | Status::Renamed { .. } => {
                 let subject = match read(":PLAN.md").and_then(|text| find_decision_id(&text)) {
-                    Some(id) => format!("start {id}"),
+                    Some(id) => lifecycle_subject(CommitType::Plan, "start", &id),
                     None => "start".to_string(),
                 };
                 groups.push(Group {
@@ -528,6 +561,7 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
     groups.extend(Group::mechanical(CommitType::Ignore, None, ignore));
     if lock.is_empty() {
         build.append(&mut manifest);
+        build.sort_by(|a, b| a.path.cmp(&b.path));
         groups.extend(Group::mechanical(CommitType::Build, None, build));
     } else {
         groups.extend(Group::mechanical(CommitType::Build, None, build));
@@ -561,18 +595,21 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
         let source_paths: Vec<&str> = source.iter().map(|c| c.path.as_str()).collect();
         let scope = scope::scope(&source_paths);
         source.append(&mut test);
+        source.sort_by(|a, b| a.path.cmp(&b.path));
         let mut g =
             Group::mechanical(CommitType::Refactor, scope, source).expect("source is non-empty");
         g.source = true;
         if let Some(change) = changelog.take() {
             if matches!(change.status, Status::Added | Status::Modified) {
                 g.changes.push(change);
+                g.changes.sort_by(|a, b| a.path.cmp(&b.path));
             } else {
                 docs.push(change);
             }
         }
         groups.push(g);
     }
+    docs.sort_by(|a, b| a.path.cmp(&b.path));
     groups.extend(Group::mechanical(CommitType::Docs, None, docs));
     groups.extend(Group::mechanical(CommitType::Ci, None, ci));
     groups.extend(release);
@@ -886,5 +923,50 @@ mod tests {
         let groups = group(&[modified("CHANGELOG.md")], &none);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].kind, CommitType::Docs);
+    }
+
+    #[test]
+    fn released_versions_skips_unreleased_and_malformed_headings() {
+        let long = "1.".to_string() + &"0".repeat(79);
+        let text = format!(
+            "## [Unreleased]\n## [v]\n## [1.0.]\n## [{long}]\n## [ 2.0.0 ]\n## [v1.1.0]\n## [1.\r2]\n## [0.9.0] - 2026-01-01\n"
+        );
+        assert_eq!(released_versions(&text), ["2.0.0", "v1.1.0", "0.9.0"]);
+        let exactly_80 = "1.".to_string() + &"0".repeat(78);
+        assert_eq!(
+            released_versions(&format!("## [{exactly_80}]\n")),
+            [exactly_80]
+        );
+    }
+
+    #[test]
+    fn lifecycle_subject_keeps_short_ids_whole() {
+        assert_eq!(
+            lifecycle_subject(CommitType::Decision, "accept", "2026-09-06-x"),
+            "accept 2026-09-06-x"
+        );
+    }
+
+    #[test]
+    fn lifecycle_subject_truncates_to_the_header_limit() {
+        let id = format!("2026-09-06-{}", "a".repeat(200));
+        let subject = lifecycle_subject(CommitType::Decision, "propose", &id);
+        let header = format!("decision: {subject}");
+        assert_eq!(header.chars().count(), 100);
+        assert!(subject.starts_with("propose 2026-09-06-aaa"));
+    }
+
+    #[test]
+    fn lifecycle_subject_trims_separators_exposed_by_truncation() {
+        // "plan: " is 6 chars, "start " is 6, leaving 88 for the id.
+        let id = format!("{}-.-{}", "a".repeat(85), "b".repeat(20));
+        let subject = lifecycle_subject(CommitType::Plan, "start", &id);
+        assert_eq!(subject, format!("start {}", "a".repeat(85)));
+    }
+
+    #[test]
+    fn lifecycle_subject_without_room_for_the_id_is_the_bare_verb() {
+        let verb = "v".repeat(98);
+        assert_eq!(lifecycle_subject(CommitType::Plan, &verb, "x"), verb);
     }
 }
