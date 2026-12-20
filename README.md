@@ -59,8 +59,8 @@ Top-down, first match wins.
 | 6 | lock | `Cargo.lock`, `package-lock.json`, `bun.lock`, `bun.lockb`, `yarn.lock`, `pnpm-lock.yaml`, `uv.lock`, `poetry.lock`, `go.sum` |
 | 7 | manifest | `Cargo.toml`, `package.json`, `pyproject.toml`, `go.mod` |
 | 8 | test | under `tests/`, `test/`, `__tests__/`, `spec/`; `*_test.*`, `*.test.*`, `*.spec.*`, `test_*.py`, `*Tests.swift` |
-| 9 | docs | under `docs/`; `.md`, `.mdx`, `.rst`, `.txt` |
-| 10 | build | `mise.toml`, `.tool-versions`, `justfile`, `Makefile`, `build.rs`, `.editorconfig`, `rustfmt.toml`, `clippy.toml`, `commitlint.config.*`, `Dockerfile*`, `*.dockerfile`, `tsconfig*`, `.prettierrc*`, `.husky/` |
+| 9 | build | `mise.toml`, `.tool-versions`, `justfile`, `Makefile`, `build.rs`, `.editorconfig`, `rustfmt.toml`, `clippy.toml`, `commitlint.config.*`, `Dockerfile*`, `*.dockerfile`, `tsconfig*`, `.prettierrc*`, `.husky/` |
+| 10 | docs | under `docs/`; `.md`, `.mdx`, `.rst`, `.txt` |
 | 11 | source | anything else |
 
 ### How groups become commits

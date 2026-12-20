@@ -16,6 +16,16 @@ applies.
 - [ ] Emit `Also:` when a change set has a second true type that lost the
       cascade, such as a dependency move inside a `security` commit.
 
+## Verification & Formal Methods
+
+- [ ] Formally model the classification cascade, grouping rules, and
+      type-precedence / `Also:` tie-breaking (e.g., TLA+, Alloy, or Kani proofs)
+      so the specification is checked for reachability, mutual exclusion, and
+      build-order preservation alongside the Rust implementation.
+- [ ] Mine real commit histories from local repos into an offline replay/corpus
+      harness to measure heuristic agreement and discover real-world path and
+      grouping edge cases.
+
 ## Events
 
 - [ ] `deploy: <environment> v<version>` — no file convention announces a
