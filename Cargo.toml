@@ -7,4 +7,5 @@ edition = "2024"
 clap = { version = "4.6.6", features = ["derive"] }
 
 [dev-dependencies]
+proptest = "1.12.0"
 tempfile = "3.27.0"
