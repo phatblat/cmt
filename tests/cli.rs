@@ -278,36 +278,3 @@ fn pathspec_limits_the_selection_and_plan_precedes_source() {
     );
     assert_eq!(repo.status(), "");
 }
-
-#[test]
-fn agent_prompt_prints_and_commits_nothing() {
-    let repo = Repo::seeded();
-    repo.write("src/lib.rs", "pub fn f() -> u8 { 1 }\n");
-    repo.write("README.md", "# seed\n\nmore\n");
-    let before = repo.head();
-    let out = repo.cmt(&["--agent-prompt"]);
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    let text = stdout(&out);
-    assert!(
-        text.contains("1. refactor: update src/lib.rs   [primary: intent undecided]"),
-        "{text}"
-    );
-    assert!(text.contains("## Staged diff"), "{text}");
-    assert!(text.contains("+pub fn f() -> u8 { 1 }"), "{text}");
-    assert!(text.contains("## Answer"), "{text}");
-    assert_eq!(repo.head(), before);
-    assert_eq!(repo.status(), "M  README.md\nM  src/lib.rs\n");
-}
-
-#[test]
-fn agent_prompt_conflicts_with_intent_flags() {
-    let repo = Repo::seeded();
-    repo.write("src/lib.rs", "pub fn f() -> u8 { 1 }\n");
-    let out = repo.cmt(&["--agent-prompt", "--type", "fix"]);
-    assert_eq!(out.status.code(), Some(2));
-    assert!(
-        stderr(&out).contains("cannot be used with"),
-        "{}",
-        stderr(&out)
-    );
-}

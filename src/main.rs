@@ -1,17 +1,11 @@
-mod bumps;
-mod change;
-mod classify;
 mod git;
-mod message;
-mod prompt;
-mod scope;
-mod subject;
 
 use clap::Parser;
 
-use change::Change;
-use classify::Group;
-use message::{CommitType, Message};
+use cmt::change::Change;
+use cmt::classify::{self, Group};
+use cmt::message::{CommitType, Message};
+use cmt::{scope, subject};
 
 /// Commit dirty files as one agent-commits conventional commit per logical
 /// group, inferred from the paths.
@@ -96,16 +90,6 @@ struct Cli {
     /// stage and print every message; commit nothing
     #[arg(long)]
     dry_run: bool,
-
-    /// print a prompt for an agent to decide intent with; stages, commits nothing
-    #[arg(
-        long,
-        conflicts_with_all = [
-            "kind", "scope", "subject", "body", "breaking", "also", "reverts", "advisory",
-            "single", "dry_run",
-        ]
-    )]
-    agent_prompt: bool,
 }
 
 impl Cli {
@@ -168,7 +152,6 @@ impl Failure {
 struct Planned {
     message: Message,
     changes: Vec<Change>,
-    primary: bool,
 }
 
 fn main() {
@@ -197,21 +180,6 @@ fn execute(cli: &Cli) -> Result<(), Failure> {
     } else {
         grouped(cli, groups)?
     };
-
-    if cli.agent_prompt {
-        let diff = git::diff(&cli.paths).map_err(Failure::git)?;
-        let drafts: Vec<prompt::Draft> = planned
-            .iter()
-            .map(|p| prompt::Draft {
-                message: &p.message,
-                changes: &p.changes,
-                primary: p.primary,
-                missing: p.message.validate().err(),
-            })
-            .collect();
-        print!("{}", prompt::render(&drafts, &diff, &cli.paths));
-        return Ok(());
-    }
 
     for p in &planned {
         p.message.validate().map_err(Failure::invalid)?;
@@ -274,7 +242,6 @@ fn grouped(cli: &Cli, groups: Vec<Group>) -> Result<Vec<Planned>, Failure> {
             Planned {
                 message: cli.with_provenance(message),
                 changes: g.changes,
-                primary: is_primary,
             }
         })
         .collect())
@@ -319,6 +286,5 @@ fn single(cli: &Cli, changes: Vec<Change>, groups: &[Group]) -> Result<Planned, 
     Ok(Planned {
         message: cli.with_provenance(message),
         changes,
-        primary: true,
     })
 }
