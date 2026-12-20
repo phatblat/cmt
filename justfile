@@ -97,3 +97,8 @@ check: format-check lint test
 [group('tests')]
 test:
     cargo test
+
+# Run the property-based and exhaustive invariant suite with more cases
+[group('tests')]
+proptest cases='2048':
+    PROPTEST_CASES={{ cases }} cargo test --test invariants
