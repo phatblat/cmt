@@ -237,6 +237,49 @@ proptest! {
     }
 }
 
+/// Reader that serves long and malformed lifecycle ids and version headings,
+/// the inputs that reach the truncation and validation paths.
+fn lifecycle_reader(tail: String, version: String) -> impl Fn(&str) -> Option<String> {
+    move |spec: &str| {
+        let id = format!("2026-09-06-{tail}");
+        match spec {
+            "HEAD:PLAN.md" | ":PLAN.md" => Some(format!("spec: docs/decisions/{id}.md")),
+            "HEAD:CHANGELOG.md" => Some("## [Unreleased]\n".to_string()),
+            ":CHANGELOG.md" => Some(format!("## [Unreleased]\n## [{version}]\n")),
+            s if s.starts_with(":docs/decisions/") => {
+                Some("## Status\n\n**accepted**\n".to_string())
+            }
+            s if s.starts_with("HEAD:docs/decisions/") => {
+                Some("## Status\n\n**draft**\n".to_string())
+            }
+            _ => None,
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn long_lifecycle_ids_and_versions_pass_validation(
+        tail in "[a-z0-9][a-z0-9.-]{0,160}",
+        version in "[v0-9][0-9a-z.\\- ]{0,120}",
+        plan in prop::sample::select(vec![Status::Added, Status::Deleted]),
+        decision in prop::sample::select(vec![Status::Added, Status::Modified]),
+    ) {
+        let changes = vec![
+            Change { path: format!("docs/decisions/2026-09-06-{tail}.md"), status: decision },
+            Change { path: "PLAN.md".into(), status: plan },
+            Change { path: "CHANGELOG.md".into(), status: Status::Modified },
+            Change { path: "Cargo.toml".into(), status: Status::Modified },
+        ];
+        let reader = lifecycle_reader(tail, version);
+        let groups = classify::group(&changes, &reader);
+        assert_partition(&changes, &groups);
+        assert_groups_valid(&groups);
+    }
+}
+
 #[test]
 fn empty_changes_produce_empty_groups() {
     assert!(classify::group(&[], &none_reader).is_empty());

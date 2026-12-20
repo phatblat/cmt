@@ -182,4 +182,20 @@ mod tests {
         );
         assert_eq!(subject(&[change("trailing.", Status::Added)]), "add 1 file");
     }
+
+    #[test]
+    fn subject_within_respects_budgets_below_the_default() {
+        let one = [change("src/some/deep/path/file.rs", Status::Modified)];
+        assert_eq!(
+            subject_within(&one, 40),
+            "update src/some/deep/path/file.rs"
+        );
+        assert_eq!(subject_within(&one, 20), "update file.rs");
+        let many = [
+            change("src/a/x.rs", Status::Added),
+            change("src/a/y.rs", Status::Added),
+        ];
+        assert_eq!(subject_within(&many, 72), "add 2 files in src/a");
+        assert_eq!(subject_within(&many, 15), "add 2 files");
+    }
 }
