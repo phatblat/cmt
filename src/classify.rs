@@ -279,7 +279,7 @@ pub fn released_versions(text: &str) -> Vec<String> {
             let valid = !trimmed.is_empty()
                 && !trimmed.eq_ignore_ascii_case("unreleased")
                 && !trimmed.ends_with('.')
-                && !trimmed.contains(['\n', '\r'])
+                && !trimmed.contains('\r')
                 && trimmed.chars().count() <= 80;
             valid.then(|| version.to_string())
         })

@@ -83,6 +83,8 @@ One commit per group, in this order, so the tree builds after each one.
 Subjects are mechanical: `add|update|remove|rename <path>` for one file,
 `<verb> <N> files in <dir>` for several.
 
+A `CHANGELOG.md` edit becomes `release: v<version>` (with the manifests and lockfiles) when it adds a new `## [<version>]` heading. Headings that are empty, end in `.`, contain a carriage return, or are longer than 80 characters after an optional `v` are ignored, so such an edit falls back to `docs`. Decision and plan ids longer than the 100-character header limit allows are truncated in the subject.
+
 ## Development
 
 ```bash
