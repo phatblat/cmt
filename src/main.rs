@@ -274,7 +274,10 @@ fn single(cli: &Cli, changes: Vec<Change>, groups: &[Group]) -> Result<Planned, 
     let subject = match (&cli.subject, sole) {
         (Some(s), _) => s.clone(),
         (None, Some(g)) => g.subject.clone(),
-        (None, None) => subject::subject(&changes),
+        (None, None) => {
+            let prefix_len = Message::header_prefix_len(kind, scope.as_deref(), cli.breaking);
+            subject::subject_within(&changes, 100usize.saturating_sub(prefix_len))
+        }
     };
     let mut message = Message::new(kind, scope, subject);
     message.bumps = if cli.bumps.is_empty() {

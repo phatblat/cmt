@@ -119,6 +119,14 @@ impl Message {
         }
     }
 
+    /// Characters of `<kind>[(<scope>)][!]: ` ahead of the subject.
+    pub fn header_prefix_len(kind: CommitType, scope: Option<&str>, breaking: bool) -> usize {
+        kind.as_str().chars().count()
+            + scope.map_or(0, |s| s.chars().count() + 2)
+            + usize::from(breaking)
+            + 2
+    }
+
     pub fn header(&self) -> String {
         let mut header = self.kind.as_str().to_string();
         if let Some(scope) = &self.scope {

@@ -1,6 +1,6 @@
 use crate::bumps;
 use crate::change::{Change, Status};
-use crate::message::CommitType;
+use crate::message::{CommitType, Message};
 use crate::scope;
 use crate::subject;
 
@@ -390,8 +390,7 @@ impl Group {
             return None;
         }
         // Header is `<kind>[(<scope>)]: <subject>`, capped at 100 chars by commitlint.
-        let prefix_len =
-            kind.as_str().chars().count() + scope.as_ref().map_or(0, |s| s.chars().count() + 2) + 2;
+        let prefix_len = Message::header_prefix_len(kind, scope.as_deref(), false);
         let budget = 100usize.saturating_sub(prefix_len);
         let subject = subject::subject_within(&changes, budget);
         Some(Self {

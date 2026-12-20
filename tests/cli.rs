@@ -257,6 +257,23 @@ fn single_squashes_every_group() {
 }
 
 #[test]
+fn single_mixed_set_keeps_header_within_limit_including_breaking_marker() {
+    let repo = Repo::seeded();
+    let dir = format!("src/{}/{}", "x".repeat(32), "y".repeat(14));
+    repo.write(&format!("{dir}/a.rs"), "pub fn a() {}\n");
+    repo.write(&format!("{dir}/b.md"), "# b\n");
+    for extra in [&[][..], &["--breaking"][..]] {
+        let mut args = vec!["--single", "--type", "refactor", "--dry-run"];
+        args.extend_from_slice(extra);
+        let out = repo.cmt(&args);
+        assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+        let header = stdout(&out).lines().next().unwrap().to_string();
+        assert!(header.starts_with("refactor("), "{header}");
+        assert!(header.chars().count() <= 100, "{header}");
+    }
+}
+
+#[test]
 fn pathspec_limits_the_selection_and_plan_precedes_source() {
     let repo = Repo::seeded();
     repo.write("src/lib.rs", "pub fn f() -> u8 { 1 }\n");
