@@ -482,7 +482,9 @@ pub fn group(changes: &[Change], read: &dyn Fn(&str) -> Option<String>) -> Vec<G
                     bumps: Vec::new(),
                 });
             }
-            Status::Deleted => unreachable!("deleted decisions are categorized as Docs"),
+            // `category()` never yields `Decision` for a deletion; route it to
+            // docs rather than relying on that.
+            Status::Deleted => docs.push(change),
         }
     }
     for change in plans {
